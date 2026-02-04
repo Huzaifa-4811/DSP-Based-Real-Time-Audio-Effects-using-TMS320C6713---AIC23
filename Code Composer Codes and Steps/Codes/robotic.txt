@@ -1,0 +1,48 @@
+#include "dsk6713.h"
+#include "dsk6713_aic23.h"
+
+/* Codec configuration for LINE IN */
+DSK6713_AIC23_Config config = {
+    0x0017,0x0017,    // Line input volume
+    0x01f9,0x01f9,    // Headphone volume
+    0x0011,            // LINE IN select
+    0x0000,0x0000,
+    0x0043,0x0081,
+    0x0001
+};
+
+/* Adjustable parameter: change how “robotic” it sounds */
+#define ROBOT_RATE 4   // 1 = slow, 4 = fast, 8 = very fast
+
+void main()
+{
+    Uint32 input, output;
+    short sample;
+    int counter = 0;
+
+    DSK6713_init();
+    DSK6713_AIC23_CodecHandle hCodec = 
+        DSK6713_AIC23_openCodec(0, &config);
+
+    while(1)
+    {
+        /* Read LEFT channel */
+        DSK6713_AIC23_read(hCodec, &input);
+        sample = (short)(input & 0xFFFF);
+
+        /* -------------------------------
+           Robotic effect: periodic sign inversion
+           ------------------------------- */
+        counter++;
+        if(counter % ROBOT_RATE == 0)
+            sample = -sample;  // invert signal
+
+        /* Saturation (just in case) */
+        if(sample > 32767) sample = 32767;
+        if(sample < -32768) sample = -32768;
+
+        /* Output to both channels */
+        output = ((Uint32)(sample & 0xFFFF)) | ((Uint32)(sample & 0xFFFF) << 16);
+        DSK6713_AIC23_write(hCodec, output);
+    }
+}

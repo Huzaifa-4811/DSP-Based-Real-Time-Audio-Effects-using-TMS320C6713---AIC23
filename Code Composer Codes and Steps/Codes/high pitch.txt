@@ -1,0 +1,60 @@
+#include "dsk6713.h"
+#include "dsk6713_aic23.h"
+
+#define FS 16000
+#define BUF_SIZE 512    // Small buffer for low latency
+
+DSK6713_AIC23_Config config = {
+    0x0017, 0x0017,   // Line input volume
+    0x01f9, 0x01f9,   // Headphone volume
+    0x0011,          // LINE IN select
+    0x0000, 0x0000,
+    0x0043, 0x0081,
+    0x0001
+};
+
+short buffer[BUF_SIZE];
+
+void main()
+{
+    Uint32 input, output;
+    short sample, y;
+    int i;
+    float read_idx = 0.0f;
+    int write_idx = 0;
+
+    // Increment by 2.0 to double the pitch
+    float pitch_factor = 2.0f;
+
+    DSK6713_init();
+    DSK6713_AIC23_CodecHandle hCodec = DSK6713_AIC23_openCodec(0, &config);
+
+    // Initialize buffer
+    for(i=0; i<BUF_SIZE; i++) buffer[i] = 0;
+
+    while(1)
+    {
+        // 1. Wait for and read input
+        while(!DSK6713_AIC23_read(hCodec, &input));
+        sample = (short)(input & 0xFFFF);
+
+        // 2. Store current sample in the circular buffer
+        buffer[write_idx] = sample;
+        write_idx = (write_idx + 1) % BUF_SIZE;
+
+        // 3. Chipmunk Logic: Read from the buffer at 2x speed
+        // This skips every second sample, doubling the frequency
+        y = buffer[(int)read_idx];
+
+        read_idx += pitch_factor;
+
+        // Wrap the read pointer around the circular buffer
+        if (read_idx >= BUF_SIZE) {
+            read_idx -= BUF_SIZE;
+        }
+
+        // 4. Output the high-pitched sample to both channels
+        output = ((Uint32)(y & 0xFFFF)) | ((Uint32)(y & 0xFFFF) << 16);
+        while(!DSK6713_AIC23_write(hCodec, output));
+    }
+}

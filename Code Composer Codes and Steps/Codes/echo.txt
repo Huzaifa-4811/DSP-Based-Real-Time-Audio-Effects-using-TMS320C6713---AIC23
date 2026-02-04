@@ -1,0 +1,70 @@
+#include "dsk6713.h"
+#include "dsk6713_aic23.h"
+
+#define FS 16000
+#define ECHO_DELAY 8000     // 4000 samples = 250ms delay at 16kHz
+#define WET_GAIN 0.4        // Volume of the echo (0.0 to 1.0)
+#define FEEDBACK 0.5        // How many times it repeats (0.0 to 1.0)
+
+// Codec configuration
+DSK6713_AIC23_Config config = {
+    0x0017, 0x0017,   // Line input volume
+    0x01f9, 0x01f9,   // Headphone volume
+    0x0011,          // LINE IN select
+    0x0000, 0x0000,
+    0x0043, 0x0081,
+    0x0001
+};
+
+/* Circular buffer - placed in external memory if necessary,
+   but 4000 shorts fit easily in C6713 internal RAM */
+short buffer[ECHO_DELAY];
+
+void main()
+{
+    Uint32 input, output;
+    short sample, y, delayed;
+    int i;
+    static int buf_index = 0;
+
+    DSK6713_init();
+    DSK6713_AIC23_CodecHandle hCodec = DSK6713_AIC23_openCodec(0, &config);
+
+    // Initialize buffer to zeros
+    for(i = 0; i < ECHO_DELAY; i++) {
+        buffer[i] = 0;
+    }
+
+    while(1)
+    {
+        // 1. Read input from Codec
+        while(!DSK6713_AIC23_read(hCodec, &input));
+        sample = (short)(input & 0xFFFF);
+
+        // 2. Fetch the oldest sample from the buffer
+        delayed = buffer[buf_index];
+
+        // 3. Calculate Output: Clean signal + attenuated delayed signal
+        // We use floating point for precision, or scale by integers
+        y = (short)(sample + (WET_GAIN * delayed));
+
+        // 4. Update Buffer with Feedback
+        // This puts the current voice + a portion of the old echo back in
+        // for multiple repeating "taps"
+        buffer[buf_index] = (short)(sample + (FEEDBACK * delayed));
+
+        // 5. Update Circular Buffer Index
+        buf_index++;
+        if(buf_index >= ECHO_DELAY) {
+            buf_index = 0;
+        }
+
+        // 6. Hard Clipping (Saturation) to prevent digital distortion
+        if(y > 32767) y = 32767;
+        else if(y < -32768) y = -32768;
+
+        // 7. Send to both Left and Right channels
+        output = ((Uint32)(y & 0xFFFF)) | ((Uint32)(y & 0xFFFF) << 16);
+        while(!DSK6713_AIC23_write(hCodec, output));
+    }
+}

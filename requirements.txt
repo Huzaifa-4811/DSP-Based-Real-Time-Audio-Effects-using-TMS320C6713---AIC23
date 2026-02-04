@@ -1,0 +1,19 @@
+Hardware Requirements:
+- TMS320C6713 DSP Starter Kit (DSK)
+- Microphone or Line-In audio source (mobile phone or laptop input using aux cable is prefered)
+- Aux cable
+- Speaker or Headphones
+- USB/JTAG interface cable
+
+Software Requirements:
+- Code Composer Studio (CCS v7.3.0 prefered)
+- DSK6713 Board Support Library
+- dsk6713.h
+- dsk6713_aic23.h
+- TI DSP Runtime Support Libraries
+
+Programming Language:
+- Embedded C
+
+Operating System:
+- Windows (recommended for CCS compatibility)
